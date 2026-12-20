@@ -1,6 +1,6 @@
 -- ============================================================
--- PORTUGA HUB — XMAS AUTOFARM — v16 COMPLETO
--- + Save Options + Auto Server Hop
+-- PORTUGA HUB — XMAS AUTOFARM — v17 COMPLETO
+-- GUI começa fechado + config aplicada corretamente
 -- ============================================================
 if not game:IsLoaded() then game.Loaded:Wait() end
 
@@ -123,7 +123,7 @@ local function loadConfig()
     stealthModeEnabled     = data.stealthModeEnabled     == true
     autoResetEnabled       = data.autoResetEnabled       == true
     disableRenderEnabled   = data.disableRenderEnabled   == true
-    antiAFKEnabled         = data.antiAFKEnabled         ~= false -- default true
+    antiAFKEnabled         = data.antiAFKEnabled         ~= false
     fpsPlusEnabled         = data.fpsPlusEnabled         == true
     coinHighlightEnabled   = data.coinHighlightEnabled   == true
     playerHighlightEnabled = data.playerHighlightEnabled == true
@@ -149,13 +149,14 @@ pcall(function() game.CoreGui:FindFirstChild("PlayerHighlights"):Destroy() end)
 pcall(function() game.CoreGui:FindFirstChild("PortugaFPS"):Destroy() end)
 
 -- ============================================================
--- UI PRINCIPAL
+-- UI PRINCIPAL (começa FECHADA)
 -- ============================================================
 local gui = Instance.new("ScreenGui")
 gui.Name = GUI_NAME
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.DisplayOrder = 5
+gui.Enabled = false -- COMEÇA FECHADA
 gui.Parent = game.CoreGui
 
 local main = Instance.new("Frame", gui)
@@ -244,13 +245,14 @@ greeting.TextColor3 = Color3.fromRGB(240, 240, 240)
 greeting.TextXAlignment = Enum.TextXAlignment.Left
 
 -- ============================================================
--- CANTO SUPERIOR DIREITO
+-- CANTO SUPERIOR DIREITO (começa escondido)
 -- ============================================================
 local cornerGui = Instance.new("ScreenGui")
 cornerGui.Name = "MeuHUB_Corner"
 cornerGui.ResetOnSpawn = false
 cornerGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 cornerGui.DisplayOrder = 6
+cornerGui.Enabled = false -- escondido até abrir o HUB
 cornerGui.Parent = game.CoreGui
 
 local cornerTime = Instance.new("TextLabel", cornerGui)
@@ -291,7 +293,7 @@ task.spawn(function()
 end)
 
 -- ============================================================
--- BOTÃO FLUTUANTE
+-- BOTÃO FLUTUANTE (sempre visível)
 -- ============================================================
 local floatGui = Instance.new("ScreenGui")
 floatGui.Name = "MeuHUB_Float"
@@ -321,7 +323,7 @@ floatStroke.Color = BLUE
 floatStroke.Thickness = 1.5
 floatStroke.Transparency = 0.6
 
-local minimized = false
+local opened = false
 
 local function updateFloatVisual(hover)
     if hover then
@@ -343,9 +345,10 @@ floatBtn.MouseEnter:Connect(function() updateFloatVisual(true) end)
 floatBtn.MouseLeave:Connect(function() updateFloatVisual(false) end)
 
 floatBtn.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    gui.Enabled = not minimized
-    main.Visible = not minimized
+    opened = not opened
+    gui.Enabled = opened
+    cornerGui.Enabled = opened
+    main.Visible = true
 end)
 
 local floatAngle = 0
@@ -459,6 +462,8 @@ end
 -- ============================================================
 -- GAVETA
 -- ============================================================
+local switchApis = {}
+
 local function criarGaveta(numero, nome, botoes, opts)
     opts = opts or {}
     local childrenHeight = opts.height or ((BUTTON_HEIGHT * #botoes) + (BUTTON_GAP * math.max(#botoes - 1, 0)))
@@ -521,6 +526,7 @@ local function criarGaveta(numero, nome, botoes, opts)
                 sw.frame.Position = UDim2.new(1, -64, 0.5, -14)
                 if cfg.onToggle then sw.onToggle(cfg.onToggle) end
                 if cfg.switchApi then cfg.switchApi(sw) end
+                if cfg.key then switchApis[cfg.key] = sw end
             elseif cfg.tipo == "cycler" then
                 local valueLbl = Instance.new("TextLabel", frame)
                 valueLbl.Size = UDim2.new(0, 70, 1, 0)
@@ -967,7 +973,6 @@ local function doServerHop()
     local jobId = game.JobId
     local ok = false
 
-    -- Tenta pegar lista de servidores públicos
     local serverList = nil
     if type(HttpGet) == "function" and type(request) == "function" then
         pcall(function()
@@ -1032,6 +1037,54 @@ local farming   = false
 local bag_full  = false
 local resetting = false
 
+-- ============================================================
+-- DETECÇÃO DA TELA "CHOOSE YOUR DEVICE"
+-- ============================================================
+local deviceChosen = false
+
+local function checkDeviceUI()
+    local playerGui = player:FindFirstChild("PlayerGui")
+    if not playerGui then return false end
+    for _, g in ipairs(playerGui:GetChildren()) do
+        if g:IsA("ScreenGui") and g.Enabled then
+            local n = g.Name:lower()
+            if n:find("device") or n:find("choose") or n:find("tablet") or n:find("phone") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+task.spawn(function()
+    while not deviceChosen do
+        task.wait(0.5)
+        local char = player.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            if not checkDeviceUI() then
+                deviceChosen = true
+            end
+        end
+    end
+end)
+
+-- ============================================================
+-- RE-LIGAR AUTO FARM QUANDO DEVICE FOR ESCOLHIDO
+-- ============================================================
+task.spawn(function()
+    while not deviceChosen do task.wait(0.5) end
+    if autoFarmEnabled then
+        task.wait(0.5)
+        bag_full = false
+        resetting = false
+        farming = true
+        if not farmStartTime then farmStartTime = tick() end
+    end
+end)
+
+-- ============================================================
+-- FARM EVENTS
+-- ============================================================
 CoinCollected.OnClientEvent:Connect(function(itemName, current, max, extra)
     if itemName == "SnowToken" then
         sessionCoins = sessionCoins + 1
@@ -1058,24 +1111,31 @@ ChangeInv.OnClientEvent:Connect(function(category, itemName, amount)
     end
 end)
 
-RoundStart.OnClientEvent:Connect(function() farming = true end)
+RoundStart.OnClientEvent:Connect(function()
+    farming = true
+    if autoFarmEnabled and not farmStartTime then
+        farmStartTime = tick()
+    end
+end)
 
 RoundEnd.OnClientEvent:Connect(function()
     farming = false
-    if autoFarmEnabled then
+    if autoFarmEnabled and deviceChosen then
         task.wait(0.5)
         bag_full = false
         resetting = false
         farming = true
+        if not farmStartTime then farmStartTime = tick() end
     end
 end)
 
 player.CharacterAdded:Connect(function()
     task.wait(1.5)
-    if autoFarmEnabled then
+    if autoFarmEnabled and deviceChosen then
         bag_full = false
         resetting = false
         farming = true
+        if not farmStartTime then farmStartTime = tick() end
     end
 end)
 
@@ -1211,6 +1271,28 @@ task.spawn(function()
 end)
 
 -- ============================================================
+-- APLICAR CONFIG CARREGADA (FUNÇÕES DE VERDADE)
+-- ============================================================
+task.spawn(function()
+    task.wait(1)
+    -- aplica highlights
+    if coinHighlightEnabled then updateCoinHighlights() end
+    if playerHighlightEnabled then updatePlayerHighlights() end
+    -- aplica FPS+
+    if fpsPlusEnabled then applyFPSPlus() end
+    -- aplica disable render
+    if disableRenderEnabled then
+        pcall(function() RunService:Set3dRenderingEnabled(false) end)
+        startBlackScreen()
+    end
+    -- farm
+    if autoFarmEnabled then
+        if not farmStartTime then farmStartTime = tick() end
+        -- farming será ligado quando device for escolhido (loop acima)
+    end
+end)
+
+-- ============================================================
 -- GAVETAS
 -- ============================================================
 criarGaveta(1, "COINS", {
@@ -1218,8 +1300,10 @@ criarGaveta(1, "COINS", {
         autoFarmEnabled = v
         if v then
             if not farmStartTime then farmStartTime = tick() end
-            farming = true
-            bag_full = false
+            if deviceChosen then
+                farming = true
+                bag_full = false
+            end
         end
         saveConfig()
     end},
@@ -1229,6 +1313,7 @@ criarGaveta(1, "COINS", {
     end},
     {tipo = "switch", nome = "COIN HIGHLIGHTS", default = coinHighlightEnabled, onToggle = function(v)
         coinHighlightEnabled = v
+        if v then updateCoinHighlights() else updateCoinHighlights() end
         saveConfig()
     end},
 })
@@ -1254,6 +1339,7 @@ criarGaveta(2, "MISC", {
     end},
     {tipo = "switch", nome = "PLAYER HIGHLIGHTS", default = playerHighlightEnabled, onToggle = function(v)
         playerHighlightEnabled = v
+        if v then updatePlayerHighlights() else updatePlayerHighlights() end
         saveConfig()
     end},
     {tipo = "switch", nome = "ANTI-AFK", default = antiAFKEnabled, onToggle = function(v)
@@ -1276,11 +1362,13 @@ criarGaveta(2, "MISC", {
 })
 
 -- ============================================================
--- TOGGLE UI
+-- TOGGLE UI (RightShift)
 -- ============================================================
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if gameProcessed then return end
     if input.KeyCode == Enum.KeyCode.RightShift then
-        gui.Enabled = not gui.Enabled
+        opened = not opened
+        gui.Enabled = opened
+        cornerGui.Enabled = opened
     end
 end)
