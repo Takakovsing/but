@@ -1,5 +1,6 @@
 -- ============================================================
--- PORTUGA HUB — XMAS AUTOFARM — v15 COMPLETO
+-- PORTUGA HUB — XMAS AUTOFARM — v16 COMPLETO
+-- + Save Options + Auto Server Hop
 -- ============================================================
 if not game:IsLoaded() then game.Loaded:Wait() end
 
@@ -12,6 +13,8 @@ local VirtualUser        = game:GetService("VirtualUser")
 local VirtualInputManager= game:GetService("VirtualInputManager")
 local Workspace          = game:GetService("Workspace")
 local Lighting           = game:GetService("Lighting")
+local TeleportService    = game:GetService("TeleportService")
+local HttpService        = game:GetService("HttpService")
 local player             = Players.LocalPlayer
 
 -- ============================================================
@@ -25,6 +28,9 @@ local antiAFKEnabled         = true
 local fpsPlusEnabled         = false
 local coinHighlightEnabled   = false
 local playerHighlightEnabled = false
+local autoServerHopEnabled   = false
+local hopMinPlayers          = 3
+local hopCheckInterval       = 15
 
 local TWEEN_SPEEDS = {10, 12, 15, 18, 22, 26, 30, 35, 40}
 local tweenSpeedIndex = 5
@@ -38,6 +44,7 @@ local HL_PLAYER  = Color3.fromRGB(0, 120, 255)
 local BLACK      = Color3.fromRGB(5, 5, 7)
 
 local GUI_NAME = "Portuga hub Xmas autofarm"
+local CONFIG_FILE = "portuga_xmas_config.json"
 
 local function getCharacter() return player.Character or player.CharacterAdded:Wait() end
 local function getHRP()       return getCharacter():WaitForChild("HumanoidRootPart") end
@@ -75,6 +82,59 @@ local function formatCoins(n)
         return tostring(n)
     end
 end
+
+-- ============================================================
+-- SAVE / LOAD CONFIG
+-- ============================================================
+local function saveConfig()
+    if type(writefile) ~= "function" then return end
+    local data = {
+        autoFarmEnabled        = autoFarmEnabled,
+        stealthModeEnabled     = stealthModeEnabled,
+        autoResetEnabled       = autoResetEnabled,
+        disableRenderEnabled   = disableRenderEnabled,
+        antiAFKEnabled         = antiAFKEnabled,
+        fpsPlusEnabled         = fpsPlusEnabled,
+        coinHighlightEnabled   = coinHighlightEnabled,
+        playerHighlightEnabled = playerHighlightEnabled,
+        autoServerHopEnabled   = autoServerHopEnabled,
+        tweenSpeedIndex        = tweenSpeedIndex,
+        tweenSpeed             = tweenSpeed,
+    }
+    local ok, encoded = pcall(function()
+        return HttpService:JSONEncode(data)
+    end)
+    if ok and encoded then
+        pcall(writefile, CONFIG_FILE, encoded)
+    end
+end
+
+local function loadConfig()
+    if type(isfile) ~= "function" or type(readfile) ~= "function" then return end
+    local ok, exists = pcall(isfile, CONFIG_FILE)
+    if not ok or not exists then return end
+    local ok2, content = pcall(readfile, CONFIG_FILE)
+    if not ok2 or not content or content == "" then return end
+    local ok3, data = pcall(function()
+        return HttpService:JSONDecode(content)
+    end)
+    if not ok3 or type(data) ~= "table" then return end
+    autoFarmEnabled        = data.autoFarmEnabled        == true
+    stealthModeEnabled     = data.stealthModeEnabled     == true
+    autoResetEnabled       = data.autoResetEnabled       == true
+    disableRenderEnabled   = data.disableRenderEnabled   == true
+    antiAFKEnabled         = data.antiAFKEnabled         ~= false -- default true
+    fpsPlusEnabled         = data.fpsPlusEnabled         == true
+    coinHighlightEnabled   = data.coinHighlightEnabled   == true
+    playerHighlightEnabled = data.playerHighlightEnabled == true
+    autoServerHopEnabled   = data.autoServerHopEnabled   == true
+    if type(data.tweenSpeedIndex) == "number" then
+        tweenSpeedIndex = math.clamp(math.floor(data.tweenSpeedIndex), 1, #TWEEN_SPEEDS)
+    end
+    tweenSpeed = TWEEN_SPEEDS[tweenSpeedIndex]
+end
+
+loadConfig()
 
 -- ============================================================
 -- CLEANUP
@@ -480,6 +540,7 @@ local function criarGaveta(numero, nome, botoes, opts)
                 clickBtn.MouseButton1Click:Connect(function()
                     cfg.onCycle()
                     valueLbl.Text = tostring(cfg.value())
+                    saveConfig()
                 end)
             end
         end
@@ -817,6 +878,7 @@ local function startBlackScreen()
         if disableRenderSwitchApi then
             disableRenderSwitchApi.setVisual(false, true)
         end
+        saveConfig()
         stopBlackScreen()
     end
 
@@ -894,6 +956,70 @@ task.spawn(function()
 end)
 
 -- ============================================================
+-- AUTO SERVER HOP
+-- ============================================================
+local hoppedOnce = false
+
+local function doServerHop()
+    if hoppedOnce then return end
+    hoppedOnce = true
+    local placeId = game.PlaceId
+    local jobId = game.JobId
+    local ok = false
+
+    -- Tenta pegar lista de servidores públicos
+    local serverList = nil
+    if type(HttpGet) == "function" and type(request) == "function" then
+        pcall(function()
+            local url = string.format(
+                "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100",
+                placeId
+            )
+            local resp = request({
+                Url = url,
+                Method = "GET",
+            })
+            if resp and resp.Body then
+                local data = HttpService:JSONDecode(resp.Body)
+                if data and data.data then
+                    serverList = data.data
+                end
+            end
+        end)
+    end
+
+    if serverList and #serverList > 0 then
+        for _, srv in ipairs(serverList) do
+            if srv.id ~= jobId and (srv.playing or 0) < 12 then
+                pcall(function()
+                    TeleportService:TeleportToPlaceInstance(placeId, srv.id, player)
+                end)
+                ok = true
+                break
+            end
+        end
+    end
+
+    if not ok then
+        pcall(function()
+            TeleportService:Teleport(placeId, player)
+        end)
+    end
+end
+
+task.spawn(function()
+    while true do
+        task.wait(hopCheckInterval)
+        if autoServerHopEnabled then
+            local count = #Players:GetPlayers()
+            if count < hopMinPlayers then
+                doServerHop()
+            end
+        end
+    end
+end)
+
+-- ============================================================
 -- MM2 FARM LOGIC
 -- ============================================================
 local Remotes       = ReplicatedStorage:WaitForChild("Remotes")
@@ -934,7 +1060,6 @@ end)
 
 RoundStart.OnClientEvent:Connect(function() farming = true end)
 
--- === RoundEnd: re-liga auto farm se estiver ON ===
 RoundEnd.OnClientEvent:Connect(function()
     farming = false
     if autoFarmEnabled then
@@ -945,7 +1070,6 @@ RoundEnd.OnClientEvent:Connect(function()
     end
 end)
 
--- === Respawn: re-liga auto farm se estiver ON ===
 player.CharacterAdded:Connect(function()
     task.wait(1.5)
     if autoFarmEnabled then
@@ -1090,43 +1214,55 @@ end)
 -- GAVETAS
 -- ============================================================
 criarGaveta(1, "COINS", {
-    {tipo = "switch", nome = "AUTO FARM COINS", default = false, onToggle = function(v)
+    {tipo = "switch", nome = "AUTO FARM COINS", default = autoFarmEnabled, onToggle = function(v)
         autoFarmEnabled = v
         if v then
             if not farmStartTime then farmStartTime = tick() end
             farming = true
             bag_full = false
         end
+        saveConfig()
     end},
-    {tipo = "switch", nome = "STEALTH MODE", default = false, onToggle = function(v)
+    {tipo = "switch", nome = "STEALTH MODE", default = stealthModeEnabled, onToggle = function(v)
         stealthModeEnabled = v
+        saveConfig()
     end},
-    {tipo = "switch", nome = "COIN HIGHLIGHTS", default = false, onToggle = function(v)
+    {tipo = "switch", nome = "COIN HIGHLIGHTS", default = coinHighlightEnabled, onToggle = function(v)
         coinHighlightEnabled = v
+        saveConfig()
     end},
 })
 
 criarGaveta(2, "MISC", {
-    {tipo = "switch", nome = "AUTO RESET", default = false, onToggle = function(v)
+    {tipo = "switch", nome = "AUTO RESET", default = autoResetEnabled, onToggle = function(v)
         autoResetEnabled = v
+        saveConfig()
     end},
-    {tipo = "switch", nome = "DISABLE RENDER", default = false,
+    {tipo = "switch", nome = "DISABLE RENDER", default = disableRenderEnabled,
         onToggle = function(v)
             disableRenderEnabled = v
             pcall(function() RunService:Set3dRenderingEnabled(not v) end)
             if v then startBlackScreen() else stopBlackScreen() end
+            saveConfig()
         end,
         switchApi = function(api) disableRenderSwitchApi = api end
     },
-    {tipo = "switch", nome = "FPS+", default = false, onToggle = function(v)
+    {tipo = "switch", nome = "FPS+", default = fpsPlusEnabled, onToggle = function(v)
         fpsPlusEnabled = v
         if v then applyFPSPlus() else removeFPSPlus() end
+        saveConfig()
     end},
-    {tipo = "switch", nome = "PLAYER HIGHLIGHTS", default = false, onToggle = function(v)
+    {tipo = "switch", nome = "PLAYER HIGHLIGHTS", default = playerHighlightEnabled, onToggle = function(v)
         playerHighlightEnabled = v
+        saveConfig()
     end},
-    {tipo = "switch", nome = "ANTI-AFK", default = true, onToggle = function(v)
+    {tipo = "switch", nome = "ANTI-AFK", default = antiAFKEnabled, onToggle = function(v)
         antiAFKEnabled = v
+        saveConfig()
+    end},
+    {tipo = "switch", nome = "AUTO SERVER HOP", default = autoServerHopEnabled, onToggle = function(v)
+        autoServerHopEnabled = v
+        saveConfig()
     end},
     {tipo = "cycler", nome = "TWEEN SPEED",
         value = function() return tweenSpeed end,
@@ -1134,6 +1270,7 @@ criarGaveta(2, "MISC", {
             tweenSpeedIndex = tweenSpeedIndex + 1
             if tweenSpeedIndex > #TWEEN_SPEEDS then tweenSpeedIndex = 1 end
             tweenSpeed = TWEEN_SPEEDS[tweenSpeedIndex]
+            saveConfig()
         end,
     },
 })
