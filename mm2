@@ -1,6 +1,5 @@
 -- ============================================================
--- PORTUGA HUB — XMAS AUTOFARM — v13 COMPLETO
--- FPS Boost integrado do PORTUGA FPS BOOST
+-- PORTUGA HUB — XMAS AUTOFARM — v15 COMPLETO
 -- ============================================================
 if not game:IsLoaded() then game.Loaded:Wait() end
 
@@ -16,7 +15,7 @@ local Lighting           = game:GetService("Lighting")
 local player             = Players.LocalPlayer
 
 -- ============================================================
--- CONFIG FIXA
+-- CONFIG
 -- ============================================================
 local autoFarmEnabled        = false
 local stealthModeEnabled     = false
@@ -598,7 +597,7 @@ task.spawn(function()
 end)
 
 -- ============================================================
--- FPS+ (PORTUGA FPS BOOST)
+-- FPS+
 -- ============================================================
 local fpsPlusConn
 local fpsPlusLightingConn
@@ -607,7 +606,6 @@ local fpsPlusOriginal = {}
 local function applyFPSPlus()
     if fpsPlusConn then return end
 
-    -- Iluminação
     pcall(function()
         Lighting.GlobalShadows = false
         Lighting.FogEnd = 1000000
@@ -617,7 +615,6 @@ local function applyFPSPlus()
         settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
     end)
 
-    -- Água
     pcall(function()
         local terrain = Workspace.Terrain
         terrain.WaterWaveSize = 0
@@ -625,7 +622,6 @@ local function applyFPSPlus()
         terrain.WaterReflectance = 0
     end)
 
-    -- Mapa, texturas e efeitos
     local function stripObject(obj)
         pcall(function()
             if obj:IsA("Decal") or obj:IsA("Texture") then
@@ -668,7 +664,6 @@ local function applyFPSPlus()
     for _, obj in ipairs(Workspace:GetDescendants()) do stripObject(obj) end
     for _, obj in ipairs(Lighting:GetDescendants()) do stripObject(obj) end
 
-    -- Pós-processamento
     for _, obj in ipairs(Lighting:GetDescendants()) do
         pcall(function()
             if obj:IsA("PostEffect") then
@@ -678,7 +673,6 @@ local function applyFPSPlus()
         end)
     end
 
-    -- Monitora novos objetos
     fpsPlusConn = Workspace.DescendantAdded:Connect(stripObject)
     fpsPlusLightingConn = Lighting.DescendantAdded:Connect(stripObject)
 end
@@ -939,7 +933,27 @@ ChangeInv.OnClientEvent:Connect(function(category, itemName, amount)
 end)
 
 RoundStart.OnClientEvent:Connect(function() farming = true end)
-RoundEnd.OnClientEvent:Connect(function()   farming = false end)
+
+-- === RoundEnd: re-liga auto farm se estiver ON ===
+RoundEnd.OnClientEvent:Connect(function()
+    farming = false
+    if autoFarmEnabled then
+        task.wait(0.5)
+        bag_full = false
+        resetting = false
+        farming = true
+    end
+end)
+
+-- === Respawn: re-liga auto farm se estiver ON ===
+player.CharacterAdded:Connect(function()
+    task.wait(1.5)
+    if autoFarmEnabled then
+        bag_full = false
+        resetting = false
+        farming = true
+    end
+end)
 
 local function get_nearest_coin()
     local hrp = getHRP()
@@ -1019,11 +1033,13 @@ task.spawn(function()
                     )
                     tween:Play()
 
+                    local startWait = tick()
                     while coin:FindFirstChild("TouchInterest")
                         and coin.Parent
                         and farming
                         and autoFarmEnabled
-                        and (stealthModeEnabled == stealthActive) do
+                        and (stealthModeEnabled == stealthActive)
+                        and (tick() - startWait < 5) do
                         local currentDist = (hrp.Position - coin.Position).Magnitude
                         if currentDist < 3.5 then
                             if type(firetouchinterest) == "function" then
@@ -1078,10 +1094,8 @@ criarGaveta(1, "COINS", {
         autoFarmEnabled = v
         if v then
             if not farmStartTime then farmStartTime = tick() end
-        else
-            if farmStartTime then
-                farmStartTime = tick() - getFarmSeconds()
-            end
+            farming = true
+            bag_full = false
         end
     end},
     {tipo = "switch", nome = "STEALTH MODE", default = false, onToggle = function(v)
