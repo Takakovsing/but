@@ -1,6 +1,6 @@
 -- ============================================================
--- PORTUGA HUB — XMAS AUTOFARM — v17 COMPLETO
--- GUI começa fechado + config aplicada corretamente
+-- PORTUGA HUB — XMAS AUTOFARM — v18 COMPLETO
+-- HUB começa fechado + canto sempre visível + config aplicada
 -- ============================================================
 if not game:IsLoaded() then game.Loaded:Wait() end
 
@@ -156,7 +156,7 @@ gui.Name = GUI_NAME
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.DisplayOrder = 5
-gui.Enabled = false -- COMEÇA FECHADA
+gui.Enabled = false
 gui.Parent = game.CoreGui
 
 local main = Instance.new("Frame", gui)
@@ -245,14 +245,14 @@ greeting.TextColor3 = Color3.fromRGB(240, 240, 240)
 greeting.TextXAlignment = Enum.TextXAlignment.Left
 
 -- ============================================================
--- CANTO SUPERIOR DIREITO (começa escondido)
+-- CANTO SUPERIOR DIREITO (SEMPRE VISÍVEL)
 -- ============================================================
 local cornerGui = Instance.new("ScreenGui")
 cornerGui.Name = "MeuHUB_Corner"
 cornerGui.ResetOnSpawn = false
 cornerGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 cornerGui.DisplayOrder = 6
-cornerGui.Enabled = false -- escondido até abrir o HUB
+cornerGui.Enabled = true
 cornerGui.Parent = game.CoreGui
 
 local cornerTime = Instance.new("TextLabel", cornerGui)
@@ -286,14 +286,14 @@ local function refreshTexts()
 end
 
 task.spawn(function()
-    while gui.Parent do
+    while cornerGui.Parent do
         refreshTexts()
         task.wait(0.5)
     end
 end)
 
 -- ============================================================
--- BOTÃO FLUTUANTE (sempre visível)
+-- BOTÃO FLUTUANTE (só abre/fecha o HUB)
 -- ============================================================
 local floatGui = Instance.new("ScreenGui")
 floatGui.Name = "MeuHUB_Float"
@@ -347,7 +347,6 @@ floatBtn.MouseLeave:Connect(function() updateFloatVisual(false) end)
 floatBtn.MouseButton1Click:Connect(function()
     opened = not opened
     gui.Enabled = opened
-    cornerGui.Enabled = opened
     main.Visible = true
 end)
 
@@ -462,8 +461,6 @@ end
 -- ============================================================
 -- GAVETA
 -- ============================================================
-local switchApis = {}
-
 local function criarGaveta(numero, nome, botoes, opts)
     opts = opts or {}
     local childrenHeight = opts.height or ((BUTTON_HEIGHT * #botoes) + (BUTTON_GAP * math.max(#botoes - 1, 0)))
@@ -526,7 +523,6 @@ local function criarGaveta(numero, nome, botoes, opts)
                 sw.frame.Position = UDim2.new(1, -64, 0.5, -14)
                 if cfg.onToggle then sw.onToggle(cfg.onToggle) end
                 if cfg.switchApi then cfg.switchApi(sw) end
-                if cfg.key then switchApis[cfg.key] = sw end
             elseif cfg.tipo == "cycler" then
                 local valueLbl = Instance.new("TextLabel", frame)
                 valueLbl.Size = UDim2.new(0, 70, 1, 0)
@@ -612,7 +608,7 @@ local function updateCoinHighlights()
 end
 
 task.spawn(function()
-    while gui.Parent do
+    while cornerGui.Parent do
         updateCoinHighlights()
         task.wait(0.5)
     end
@@ -657,7 +653,7 @@ local function updatePlayerHighlights()
 end
 
 task.spawn(function()
-    while gui.Parent do
+    while cornerGui.Parent do
         updatePlayerHighlights()
         task.wait(0.5)
     end
@@ -772,7 +768,7 @@ local function removeFPSPlus()
 end
 
 -- ============================================================
--- DISABLE RENDER
+-- DISABLE RENDER (sempre visível quando ativo)
 -- ============================================================
 local blackGui
 local blackScreen
@@ -1068,9 +1064,6 @@ task.spawn(function()
     end
 end)
 
--- ============================================================
--- RE-LIGAR AUTO FARM QUANDO DEVICE FOR ESCOLHIDO
--- ============================================================
 task.spawn(function()
     while not deviceChosen do task.wait(0.5) end
     if autoFarmEnabled then
@@ -1271,24 +1264,19 @@ task.spawn(function()
 end)
 
 -- ============================================================
--- APLICAR CONFIG CARREGADA (FUNÇÕES DE VERDADE)
+-- APLICAR CONFIG CARREGADA
 -- ============================================================
 task.spawn(function()
     task.wait(1)
-    -- aplica highlights
     if coinHighlightEnabled then updateCoinHighlights() end
     if playerHighlightEnabled then updatePlayerHighlights() end
-    -- aplica FPS+
     if fpsPlusEnabled then applyFPSPlus() end
-    -- aplica disable render
     if disableRenderEnabled then
         pcall(function() RunService:Set3dRenderingEnabled(false) end)
         startBlackScreen()
     end
-    -- farm
     if autoFarmEnabled then
         if not farmStartTime then farmStartTime = tick() end
-        -- farming será ligado quando device for escolhido (loop acima)
     end
 end)
 
@@ -1313,7 +1301,7 @@ criarGaveta(1, "COINS", {
     end},
     {tipo = "switch", nome = "COIN HIGHLIGHTS", default = coinHighlightEnabled, onToggle = function(v)
         coinHighlightEnabled = v
-        if v then updateCoinHighlights() else updateCoinHighlights() end
+        updateCoinHighlights()
         saveConfig()
     end},
 })
@@ -1339,7 +1327,7 @@ criarGaveta(2, "MISC", {
     end},
     {tipo = "switch", nome = "PLAYER HIGHLIGHTS", default = playerHighlightEnabled, onToggle = function(v)
         playerHighlightEnabled = v
-        if v then updatePlayerHighlights() else updatePlayerHighlights() end
+        updatePlayerHighlights()
         saveConfig()
     end},
     {tipo = "switch", nome = "ANTI-AFK", default = antiAFKEnabled, onToggle = function(v)
@@ -1369,6 +1357,5 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if input.KeyCode == Enum.KeyCode.RightShift then
         opened = not opened
         gui.Enabled = opened
-        cornerGui.Enabled = opened
     end
 end)
