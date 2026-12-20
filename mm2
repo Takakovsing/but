@@ -1,0 +1,1135 @@
+-- ============================================================
+-- PORTUGA HUB — XMAS AUTOFARM — v13 COMPLETO
+-- FPS Boost integrado do PORTUGA FPS BOOST
+-- ============================================================
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players            = game:GetService("Players")
+local TweenService       = game:GetService("TweenService")
+local RunService         = game:GetService("RunService")
+local UserInputService   = game:GetService("UserInputService")
+local ReplicatedStorage  = game:GetService("ReplicatedStorage")
+local VirtualUser        = game:GetService("VirtualUser")
+local VirtualInputManager= game:GetService("VirtualInputManager")
+local Workspace          = game:GetService("Workspace")
+local Lighting           = game:GetService("Lighting")
+local player             = Players.LocalPlayer
+
+-- ============================================================
+-- CONFIG FIXA
+-- ============================================================
+local autoFarmEnabled        = false
+local stealthModeEnabled     = false
+local autoResetEnabled       = false
+local disableRenderEnabled   = false
+local antiAFKEnabled         = true
+local fpsPlusEnabled         = false
+local coinHighlightEnabled   = false
+local playerHighlightEnabled = false
+
+local TWEEN_SPEEDS = {10, 12, 15, 18, 22, 26, 30, 35, 40}
+local tweenSpeedIndex = 5
+local tweenSpeed = TWEEN_SPEEDS[tweenSpeedIndex]
+
+local BLUE       = Color3.fromRGB(0, 120, 255)
+local BLUE_DARK  = Color3.fromRGB(0, 60, 180)
+local BLUE_LIGHT = Color3.fromRGB(120, 200, 255)
+local HL_COIN    = Color3.fromRGB(0, 220, 255)
+local HL_PLAYER  = Color3.fromRGB(0, 120, 255)
+local BLACK      = Color3.fromRGB(5, 5, 7)
+
+local GUI_NAME = "Portuga hub Xmas autofarm"
+
+local function getCharacter() return player.Character or player.CharacterAdded:Wait() end
+local function getHRP()       return getCharacter():WaitForChild("HumanoidRootPart") end
+local function getHumanoid()  return getCharacter():WaitForChild("Humanoid") end
+
+-- ============================================================
+-- CONTADORES
+-- ============================================================
+local farmStartTime = nil
+local function getFarmSeconds()
+    if not farmStartTime then return 0 end
+    return math.floor(tick() - farmStartTime)
+end
+local function formatTime(sec)
+    local d = math.floor(sec / 86400)
+    local h = math.floor((sec % 86400) / 3600)
+    local m = math.floor((sec % 3600) / 60)
+    local s = sec % 60
+    if d > 0 then
+        return string.format("%dd %02dh %02dm %02ds", d, h, m, s)
+    else
+        return string.format("%02dh %02dm %02ds", h, m, s)
+    end
+end
+
+local sessionCoins = 0
+local totalCoins   = 0
+
+local function formatCoins(n)
+    if n >= 1000000 then
+        return string.format("%.1fM", n / 1000000)
+    elseif n >= 10000 then
+        return string.format("%.1fK", n / 1000)
+    else
+        return tostring(n)
+    end
+end
+
+-- ============================================================
+-- CLEANUP
+-- ============================================================
+pcall(function() game.CoreGui:FindFirstChild("MeuHUB"):Destroy() end)
+pcall(function() game.CoreGui:FindFirstChild("Portuga hub Xmas autofarm"):Destroy() end)
+pcall(function() game.CoreGui:FindFirstChild("MeuHUB_Corner"):Destroy() end)
+pcall(function() game.CoreGui:FindFirstChild("MeuHUB_Float"):Destroy() end)
+pcall(function() game.CoreGui:FindFirstChild("BlackRenderOverlay"):Destroy() end)
+pcall(function() game.CoreGui:FindFirstChild("CoinHighlights"):Destroy() end)
+pcall(function() game.CoreGui:FindFirstChild("PlayerHighlights"):Destroy() end)
+pcall(function() game.CoreGui:FindFirstChild("PortugaFPS"):Destroy() end)
+
+-- ============================================================
+-- UI PRINCIPAL
+-- ============================================================
+local gui = Instance.new("ScreenGui")
+gui.Name = GUI_NAME
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 5
+gui.Parent = game.CoreGui
+
+local main = Instance.new("Frame", gui)
+main.Size = UDim2.new(0, 300, 0, 340)
+main.Position = UDim2.new(0.5, -150, 0.5, -170)
+main.BackgroundColor3 = BLACK
+main.BackgroundTransparency = 0.08
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 15)
+
+local mainStroke = Instance.new("UIStroke", main)
+mainStroke.Color = BLUE
+mainStroke.Thickness = 1.5
+mainStroke.Transparency = 0.32
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, -20, 0, 26)
+title.Position = UDim2.new(0, 12, 0, 6)
+title.BackgroundTransparency = 1
+title.RichText = true
+title.Text = '<font color="rgb(255,255,255)">Portuga</font> <font color="rgb(0,120,255)">HUB</font>'
+title.Font = Enum.Font.Arcade
+title.TextSize = 20
+title.TextXAlignment = Enum.TextXAlignment.Left
+
+local subtitle = Instance.new("TextLabel", main)
+subtitle.Size = UDim2.new(1, -20, 0, 14)
+subtitle.Position = UDim2.new(0, 12, 0, 30)
+subtitle.BackgroundTransparency = 1
+subtitle.Text = "Xmas AutoFarm"
+subtitle.Font = Enum.Font.GothamBold
+subtitle.TextSize = 10
+subtitle.TextColor3 = BLUE
+subtitle.TextXAlignment = Enum.TextXAlignment.Left
+
+local line = Instance.new("Frame", main)
+line.Size = UDim2.new(0.82, 0, 0, 2)
+line.Position = UDim2.new(0.09, 0, 0, 49)
+line.BackgroundColor3 = BLUE
+line.BackgroundTransparency = 0.08
+line.BorderSizePixel = 0
+Instance.new("UICorner", line).CornerRadius = UDim.new(1, 0)
+
+local container = Instance.new("ScrollingFrame", main)
+container.Size = UDim2.new(1, -24, 1, -115)
+container.Position = UDim2.new(0, 12, 0, 58)
+container.BackgroundTransparency = 1
+container.BorderSizePixel = 0
+container.ScrollBarThickness = 2
+container.ScrollBarImageColor3 = BLUE
+container.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+local layout = Instance.new("UIListLayout", container)
+layout.Padding = UDim.new(0, 7)
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    container.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 8)
+end)
+
+local footer = Instance.new("Frame", main)
+footer.Size = UDim2.new(1, -24, 0, 42)
+footer.Position = UDim2.new(0, 12, 1, -50)
+footer.BackgroundColor3 = Color3.fromRGB(9, 9, 11)
+footer.BorderSizePixel = 0
+Instance.new("UICorner", footer).CornerRadius = UDim.new(0, 8)
+
+local footerAvatar = Instance.new("ImageLabel", footer)
+footerAvatar.Size = UDim2.new(0, 34, 0, 34)
+footerAvatar.Position = UDim2.new(0, 6, 0.5, -17)
+footerAvatar.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
+footerAvatar.BorderSizePixel = 0
+footerAvatar.Image = "rbxthumb://type=AvatarHeadShot&id="..player.UserId.."&w=48&h=48"
+Instance.new("UICorner", footerAvatar).CornerRadius = UDim.new(1, 0)
+
+local greeting = Instance.new("TextLabel", footer)
+greeting.Size = UDim2.new(1, -52, 1, 0)
+greeting.Position = UDim2.new(0, 48, 0, 0)
+greeting.BackgroundTransparency = 1
+greeting.Text = "Olá, "..player.DisplayName
+greeting.Font = Enum.Font.GothamBold
+greeting.TextSize = 12
+greeting.TextColor3 = Color3.fromRGB(240, 240, 240)
+greeting.TextXAlignment = Enum.TextXAlignment.Left
+
+-- ============================================================
+-- CANTO SUPERIOR DIREITO
+-- ============================================================
+local cornerGui = Instance.new("ScreenGui")
+cornerGui.Name = "MeuHUB_Corner"
+cornerGui.ResetOnSpawn = false
+cornerGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+cornerGui.DisplayOrder = 6
+cornerGui.Parent = game.CoreGui
+
+local cornerTime = Instance.new("TextLabel", cornerGui)
+cornerTime.Size = UDim2.new(0, 320, 0, 26)
+cornerTime.Position = UDim2.new(1, -330, 0, 10)
+cornerTime.BackgroundColor3 = Color3.fromRGB(5, 5, 7)
+cornerTime.BackgroundTransparency = 0.35
+cornerTime.BorderSizePixel = 0
+cornerTime.Text = "❄ 0 | ⭐ 0 | ⏱ 00h 00m 00s"
+cornerTime.Font = Enum.Font.Arcade
+cornerTime.TextSize = 13
+cornerTime.TextColor3 = BLUE_LIGHT
+cornerTime.TextXAlignment = Enum.TextXAlignment.Right
+Instance.new("UICorner", cornerTime).CornerRadius = UDim.new(0, 8)
+local cornerStroke = Instance.new("UIStroke", cornerTime)
+cornerStroke.Color = BLUE
+cornerStroke.Thickness = 1
+cornerStroke.Transparency = 0.4
+local cornerPad = Instance.new("UIPadding", cornerTime)
+cornerPad.PaddingRight = UDim.new(0, 10)
+cornerPad.PaddingLeft = UDim.new(0, 10)
+
+-- ============================================================
+-- UPDATE TEXTOS
+-- ============================================================
+local function refreshTexts()
+    local sessionStr = formatCoins(sessionCoins)
+    local totalStr   = formatCoins(totalCoins)
+    local timeStr    = formatTime(getFarmSeconds())
+    cornerTime.Text = "❄ " .. sessionStr .. " | ⭐ " .. totalStr .. " | ⏱ " .. timeStr
+end
+
+task.spawn(function()
+    while gui.Parent do
+        refreshTexts()
+        task.wait(0.5)
+    end
+end)
+
+-- ============================================================
+-- BOTÃO FLUTUANTE
+-- ============================================================
+local floatGui = Instance.new("ScreenGui")
+floatGui.Name = "MeuHUB_Float"
+floatGui.ResetOnSpawn = false
+floatGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+floatGui.DisplayOrder = 6
+floatGui.Parent = game.CoreGui
+
+local floatBtn = Instance.new("TextButton", floatGui)
+floatBtn.Size = UDim2.new(0, 46, 0, 46)
+floatBtn.Position = UDim2.new(0, 20, 0.5, -23)
+floatBtn.BackgroundColor3 = Color3.fromRGB(5, 5, 7)
+floatBtn.BackgroundTransparency = 0.5
+floatBtn.BorderSizePixel = 0
+floatBtn.Text = "❄"
+floatBtn.Font = Enum.Font.GothamBold
+floatBtn.TextSize = 28
+floatBtn.TextColor3 = BLUE
+floatBtn.TextTransparency = 0.5
+floatBtn.AutoButtonColor = false
+floatBtn.Active = true
+floatBtn.Draggable = true
+Instance.new("UICorner", floatBtn).CornerRadius = UDim.new(1, 0)
+
+local floatStroke = Instance.new("UIStroke", floatBtn)
+floatStroke.Color = BLUE
+floatStroke.Thickness = 1.5
+floatStroke.Transparency = 0.6
+
+local minimized = false
+
+local function updateFloatVisual(hover)
+    if hover then
+        TweenService:Create(floatBtn, TweenInfo.new(0.15), {
+            BackgroundTransparency = 0.2,
+            TextTransparency = 0.1
+        }):Play()
+        TweenService:Create(floatStroke, TweenInfo.new(0.15), {Transparency = 0.2}):Play()
+    else
+        TweenService:Create(floatBtn, TweenInfo.new(0.15), {
+            BackgroundTransparency = 0.5,
+            TextTransparency = 0.5
+        }):Play()
+        TweenService:Create(floatStroke, TweenInfo.new(0.15), {Transparency = 0.6}):Play()
+    end
+end
+
+floatBtn.MouseEnter:Connect(function() updateFloatVisual(true) end)
+floatBtn.MouseLeave:Connect(function() updateFloatVisual(false) end)
+
+floatBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    gui.Enabled = not minimized
+    main.Visible = not minimized
+end)
+
+local floatAngle = 0
+RunService.RenderStepped:Connect(function(dt)
+    if floatBtn and floatBtn.Parent then
+        floatAngle = (floatAngle + dt * 90) % 360
+        floatBtn.Rotation = floatAngle
+    end
+end)
+
+-- ============================================================
+-- TWEENS
+-- ============================================================
+local drawerTween = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local HEADER_HEIGHT = 46
+local BUTTON_HEIGHT = 40
+local BUTTON_GAP    = 7
+
+-- ============================================================
+-- SWITCH
+-- ============================================================
+local function criarSwitch(parent, defaultOn)
+    local switch = Instance.new("TextButton", parent)
+    switch.Size = UDim2.new(0, 56, 0, 28)
+    switch.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
+    switch.BorderSizePixel = 0
+    switch.Text = ""
+    switch.AutoButtonColor = false
+    Instance.new("UICorner", switch).CornerRadius = UDim.new(0, 8)
+
+    local border = Instance.new("UIStroke", switch)
+    border.Color = Color3.fromRGB(100, 100, 105)
+    border.Thickness = 1.2
+    border.Transparency = 0.25
+
+    local knob = Instance.new("Frame", switch)
+    knob.Size = UDim2.new(0, 22, 0, 22)
+    knob.Position = UDim2.new(0, 3, 0.5, -11)
+    knob.BackgroundColor3 = Color3.fromRGB(180, 180, 185)
+    knob.BorderSizePixel = 0
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(0, 6)
+
+    local ligado = false
+    local callbacks = {}
+    local api = {}
+
+    function api.onToggle(fn) table.insert(callbacks, fn) end
+    function api.getState() return ligado end
+    function api.setVisual(v, silent)
+        ligado = v
+        if ligado then
+            switch.BackgroundColor3 = BLUE_DARK
+            border.Color = BLUE
+            border.Transparency = 0
+            knob.Position = UDim2.new(1, -25, 0.5, -11)
+            knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            switch.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
+            border.Color = Color3.fromRGB(100, 100, 105)
+            border.Transparency = 0.25
+            knob.Position = UDim2.new(0, 3, 0.5, -11)
+            knob.BackgroundColor3 = Color3.fromRGB(180, 180, 185)
+        end
+        if not silent then
+            for _, fn in ipairs(callbacks) do pcall(fn, ligado) end
+        end
+    end
+
+    switch.MouseButton1Click:Connect(function()
+        api.setVisual(not ligado)
+    end)
+
+    api.frame = switch
+    api.setVisual(defaultOn or false, true)
+    return api
+end
+
+local function criarLinhaBotao(parent, nome, ordem)
+    local button = Instance.new("Frame", parent)
+    button.Size = UDim2.new(1, 0, 0, BUTTON_HEIGHT)
+    button.BackgroundColor3 = Color3.fromRGB(9, 9, 11)
+    button.BorderSizePixel = 0
+    button.LayoutOrder = ordem
+    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
+
+    local stroke = Instance.new("UIStroke", button)
+    stroke.Color = BLUE
+    stroke.Thickness = 1
+    stroke.Transparency = 0.58
+
+    local accent = Instance.new("Frame", button)
+    accent.Size = UDim2.new(0, 3, 0.5, 0)
+    accent.Position = UDim2.new(0, 8, 0.25, 0)
+    accent.BackgroundColor3 = BLUE
+    accent.BorderSizePixel = 0
+    Instance.new("UICorner", accent).CornerRadius = UDim.new(0, 2)
+
+    local text = Instance.new("TextLabel", button)
+    text.Size = UDim2.new(1, -100, 1, 0)
+    text.Position = UDim2.new(0, 20, 0, 0)
+    text.BackgroundTransparency = 1
+    text.Text = nome
+    text.Font = Enum.Font.Arcade
+    text.TextSize = 10
+    text.TextColor3 = Color3.fromRGB(235, 235, 235)
+    text.TextXAlignment = Enum.TextXAlignment.Left
+
+    return button, stroke, accent, text
+end
+
+-- ============================================================
+-- GAVETA
+-- ============================================================
+local function criarGaveta(numero, nome, botoes, opts)
+    opts = opts or {}
+    local childrenHeight = opts.height or ((BUTTON_HEIGHT * #botoes) + (BUTTON_GAP * math.max(#botoes - 1, 0)))
+    local openHeight = HEADER_HEIGHT + 5 + childrenHeight
+
+    local drawer = Instance.new("Frame", container)
+    drawer.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
+    drawer.BackgroundTransparency = 1
+    drawer.LayoutOrder = numero
+
+    local header = Instance.new("TextButton", drawer)
+    header.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
+    header.BackgroundColor3 = Color3.fromRGB(9, 9, 11)
+    header.Text = ""
+    header.AutoButtonColor = false
+    Instance.new("UICorner", header).CornerRadius = UDim.new(0, 9)
+
+    local stroke = Instance.new("UIStroke", header)
+    stroke.Color = BLUE
+    stroke.Thickness = 1.2
+    stroke.Transparency = 0.4
+
+    local text = Instance.new("TextLabel", header)
+    text.Size = UDim2.new(1, -70, 1, 0)
+    text.Position = UDim2.new(0, 25, 0, 0)
+    text.BackgroundTransparency = 1
+    text.Text = nome
+    text.Font = Enum.Font.Arcade
+    text.TextSize = 11
+    text.TextColor3 = Color3.fromRGB(240, 240, 240)
+    text.TextXAlignment = Enum.TextXAlignment.Left
+
+    local arrow = Instance.new("TextLabel", header)
+    arrow.Size = UDim2.new(0, 30, 1, 0)
+    arrow.Position = UDim2.new(1, -38, 0, 0)
+    arrow.BackgroundTransparency = 1
+    arrow.Text = "›"
+    arrow.Font = Enum.Font.GothamBold
+    arrow.TextSize = 22
+    arrow.TextColor3 = BLUE
+
+    local children = Instance.new("Frame", drawer)
+    children.Size = UDim2.new(1, 0, 0, 0)
+    children.Position = UDim2.new(0, 0, 0, HEADER_HEIGHT + 5)
+    children.BackgroundTransparency = 1
+    children.Visible = false
+    children.ClipsDescendants = true
+
+    if opts.customContent then
+        opts.customContent(children)
+    else
+        local childLayout = Instance.new("UIListLayout", children)
+        childLayout.Padding = UDim.new(0, BUTTON_GAP)
+        childLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+        for ordem, cfg in ipairs(botoes) do
+            local frame = criarLinhaBotao(children, cfg.nome, ordem)
+            if cfg.tipo == "switch" then
+                local sw = criarSwitch(frame, cfg.default)
+                sw.frame.Position = UDim2.new(1, -64, 0.5, -14)
+                if cfg.onToggle then sw.onToggle(cfg.onToggle) end
+                if cfg.switchApi then cfg.switchApi(sw) end
+            elseif cfg.tipo == "cycler" then
+                local valueLbl = Instance.new("TextLabel", frame)
+                valueLbl.Size = UDim2.new(0, 70, 1, 0)
+                valueLbl.Position = UDim2.new(1, -80, 0, 0)
+                valueLbl.BackgroundTransparency = 1
+                valueLbl.Text = tostring(cfg.value())
+                valueLbl.Font = Enum.Font.Arcade
+                valueLbl.TextSize = 12
+                valueLbl.TextColor3 = BLUE_LIGHT
+                valueLbl.TextXAlignment = Enum.TextXAlignment.Right
+
+                local clickBtn = Instance.new("TextButton", frame)
+                clickBtn.Size = UDim2.new(1, 0, 1, 0)
+                clickBtn.BackgroundTransparency = 1
+                clickBtn.Text = ""
+                clickBtn.AutoButtonColor = false
+                clickBtn.MouseButton1Click:Connect(function()
+                    cfg.onCycle()
+                    valueLbl.Text = tostring(cfg.value())
+                end)
+            end
+        end
+    end
+
+    local aberta = false
+
+    header.MouseButton1Click:Connect(function()
+        aberta = not aberta
+        if aberta then
+            TweenService:Create(drawer, drawerTween, {Size = UDim2.new(1, 0, 0, openHeight)}):Play()
+            children.Visible = true
+            TweenService:Create(arrow, drawerTween, {Rotation = 90}):Play()
+            TweenService:Create(children, drawerTween, {Size = UDim2.new(1, 0, 0, childrenHeight)}):Play()
+        else
+            TweenService:Create(arrow, drawerTween, {Rotation = 0}):Play()
+            local ct = TweenService:Create(children, drawerTween, {Size = UDim2.new(1, 0, 0, 0)})
+            ct:Play()
+            ct.Completed:Connect(function()
+                if not aberta then children.Visible = false end
+                TweenService:Create(drawer, drawerTween, {Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)}):Play()
+            end)
+        end
+    end)
+
+    return {drawer = drawer, children = children, aberta = function() return aberta end}
+end
+
+-- ============================================================
+-- COIN HIGHLIGHTS
+-- ============================================================
+local coinHlFolder = Instance.new("Folder")
+coinHlFolder.Name = "CoinHighlights"
+coinHlFolder.Parent = game.CoreGui
+
+local coinHlCache = {}
+
+local function updateCoinHighlights()
+    if not coinHighlightEnabled then
+        for _, hl in pairs(coinHlCache) do pcall(function() hl:Destroy() end) end
+        coinHlCache = {}
+        return
+    end
+    for part, hl in pairs(coinHlCache) do
+        if not part.Parent then
+            pcall(function() hl:Destroy() end)
+            coinHlCache[part] = nil
+        end
+    end
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and obj.Name == "CoinVisual" and not coinHlCache[obj] then
+            local hl = Instance.new("Highlight")
+            hl.Adornee = obj
+            hl.FillColor = HL_COIN
+            hl.FillTransparency = 0.4
+            hl.OutlineColor = HL_COIN
+            hl.OutlineTransparency = 0
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Parent = coinHlFolder
+            coinHlCache[obj] = hl
+        end
+    end
+end
+
+task.spawn(function()
+    while gui.Parent do
+        updateCoinHighlights()
+        task.wait(0.5)
+    end
+end)
+
+-- ============================================================
+-- PLAYER HIGHLIGHTS
+-- ============================================================
+local playerHlFolder = Instance.new("Folder")
+playerHlFolder.Name = "PlayerHighlights"
+playerHlFolder.Parent = game.CoreGui
+
+local playerHlCache = {}
+
+local function updatePlayerHighlights()
+    if not playerHighlightEnabled then
+        for _, hl in pairs(playerHlCache) do pcall(function() hl:Destroy() end) end
+        playerHlCache = {}
+        return
+    end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player and plr.Character then
+            if not playerHlCache[plr.Character] then
+                local hl = Instance.new("Highlight")
+                hl.Adornee = plr.Character
+                hl.FillColor = HL_PLAYER
+                hl.FillTransparency = 0.6
+                hl.OutlineColor = HL_PLAYER
+                hl.OutlineTransparency = 0
+                hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                hl.Parent = playerHlFolder
+                playerHlCache[plr.Character] = hl
+            end
+        end
+    end
+    for char, hl in pairs(playerHlCache) do
+        if not char.Parent then
+            pcall(function() hl:Destroy() end)
+            playerHlCache[char] = nil
+        end
+    end
+end
+
+task.spawn(function()
+    while gui.Parent do
+        updatePlayerHighlights()
+        task.wait(0.5)
+    end
+end)
+
+-- ============================================================
+-- FPS+ (PORTUGA FPS BOOST)
+-- ============================================================
+local fpsPlusConn
+local fpsPlusLightingConn
+local fpsPlusOriginal = {}
+
+local function applyFPSPlus()
+    if fpsPlusConn then return end
+
+    -- Iluminação
+    pcall(function()
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 1000000
+        Lighting.Brightness = 1
+        Lighting.EnvironmentDiffuseScale = 0
+        Lighting.EnvironmentSpecularScale = 0
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+    end)
+
+    -- Água
+    pcall(function()
+        local terrain = Workspace.Terrain
+        terrain.WaterWaveSize = 0
+        terrain.WaterWaveSpeed = 0
+        terrain.WaterReflectance = 0
+    end)
+
+    -- Mapa, texturas e efeitos
+    local function stripObject(obj)
+        pcall(function()
+            if obj:IsA("Decal") or obj:IsA("Texture") then
+                fpsPlusOriginal[obj] = {Transparency = obj.Transparency}
+                obj.Transparency = 1
+
+            elseif obj:IsA("MeshPart") then
+                fpsPlusOriginal[obj] = {TextureID = obj.TextureID}
+                obj.TextureID = ""
+                obj.RenderFidelity = Enum.RenderFidelity.Performance
+
+            elseif obj:IsA("SpecialMesh") then
+                fpsPlusOriginal[obj] = {TextureId = obj.TextureId}
+                obj.TextureId = ""
+
+            elseif obj:IsA("SurfaceAppearance") then
+                fpsPlusOriginal[obj] = {Parent = obj.Parent}
+                obj:Destroy()
+
+            elseif obj:IsA("BasePart") then
+                fpsPlusOriginal[obj] = {
+                    Material = obj.Material,
+                    Reflectance = obj.Reflectance,
+                }
+                obj.Material = Enum.Material.SmoothPlastic
+                obj.Reflectance = 0
+
+            elseif obj:IsA("ParticleEmitter")
+                or obj:IsA("Trail")
+                or obj:IsA("Beam")
+                or obj:IsA("Smoke")
+                or obj:IsA("Fire")
+                or obj:IsA("Sparkles") then
+                fpsPlusOriginal[obj] = {Enabled = obj.Enabled}
+                obj.Enabled = false
+            end
+        end)
+    end
+
+    for _, obj in ipairs(Workspace:GetDescendants()) do stripObject(obj) end
+    for _, obj in ipairs(Lighting:GetDescendants()) do stripObject(obj) end
+
+    -- Pós-processamento
+    for _, obj in ipairs(Lighting:GetDescendants()) do
+        pcall(function()
+            if obj:IsA("PostEffect") then
+                fpsPlusOriginal[obj] = {Enabled = obj.Enabled}
+                obj.Enabled = false
+            end
+        end)
+    end
+
+    -- Monitora novos objetos
+    fpsPlusConn = Workspace.DescendantAdded:Connect(stripObject)
+    fpsPlusLightingConn = Lighting.DescendantAdded:Connect(stripObject)
+end
+
+local function removeFPSPlus()
+    if fpsPlusConn then fpsPlusConn:Disconnect(); fpsPlusConn = nil end
+    if fpsPlusLightingConn then fpsPlusLightingConn:Disconnect(); fpsPlusLightingConn = nil end
+
+    for obj, props in pairs(fpsPlusOriginal) do
+        if typeof(obj) == "Instance" and obj.Parent then
+            pcall(function()
+                if props.Transparency ~= nil then obj.Transparency = props.Transparency end
+                if props.TextureID ~= nil then obj.TextureID = props.TextureID end
+                if props.TextureId ~= nil then obj.TextureId = props.TextureId end
+                if props.Material ~= nil then obj.Material = props.Material end
+                if props.Reflectance ~= nil then obj.Reflectance = props.Reflectance end
+                if props.Enabled ~= nil then obj.Enabled = props.Enabled end
+                if props.Parent ~= nil then obj.Parent = props.Parent end
+            end)
+        end
+    end
+    fpsPlusOriginal = {}
+
+    pcall(function()
+        Lighting.GlobalShadows = true
+        Lighting.FogEnd = 100000
+        Lighting.EnvironmentDiffuseScale = 1
+        Lighting.EnvironmentSpecularScale = 1
+    end)
+end
+
+-- ============================================================
+-- DISABLE RENDER
+-- ============================================================
+local blackGui
+local blackScreen
+local blackHolder
+local blackTitle1, blackTitle2, blackFarmTime
+local blackSpinConn
+local disableRenderSwitchApi
+
+local function stopBlackScreen()
+    if blackSpinConn then blackSpinConn:Disconnect(); blackSpinConn = nil end
+    if blackGui then blackGui:Destroy(); blackGui = nil end
+    blackScreen, blackHolder = nil, nil
+    blackTitle1, blackTitle2, blackFarmTime = nil, nil, nil
+    pcall(function() RunService:Set3dRenderingEnabled(true) end)
+end
+
+local function startBlackScreen()
+    if blackGui then return end
+
+    blackGui = Instance.new("ScreenGui")
+    blackGui.Name = "BlackRenderOverlay"
+    blackGui.ResetOnSpawn = false
+    blackGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    blackGui.DisplayOrder = 999999
+    blackGui.IgnoreGuiInset = true
+    blackGui.Parent = game.CoreGui
+
+    blackScreen = Instance.new("Frame", blackGui)
+    blackScreen.Size = UDim2.new(1, 0, 1, 0)
+    blackScreen.Position = UDim2.new(0, 0, 0, 0)
+    blackScreen.BackgroundColor3 = Color3.new(0, 0, 0)
+    blackScreen.BorderSizePixel = 0
+    blackScreen.ZIndex = 100
+    blackScreen.Active = true
+
+    local blocker = Instance.new("TextButton", blackScreen)
+    blocker.Size = UDim2.new(1, 0, 1, 0)
+    blocker.BackgroundTransparency = 1
+    blocker.Text = ""
+    blocker.ZIndex = 101
+    blocker.AutoButtonColor = false
+    blocker.Modal = true
+
+    blackHolder = Instance.new("Frame", blackScreen)
+    blackHolder.Size = UDim2.new(0, 420, 0, 260)
+    blackHolder.Position = UDim2.new(0.5, -210, 0.5, -130)
+    blackHolder.BackgroundTransparency = 1
+    blackHolder.ZIndex = 102
+
+    blackTitle1 = Instance.new("TextLabel", blackHolder)
+    blackTitle1.Size = UDim2.new(1, 0, 0, 90)
+    blackTitle1.Position = UDim2.new(0, 0, 0, 0)
+    blackTitle1.BackgroundTransparency = 1
+    blackTitle1.Text = "PORTUGA"
+    blackTitle1.Font = Enum.Font.Arcade
+    blackTitle1.TextSize = 90
+    blackTitle1.TextColor3 = BLUE
+    blackTitle1.ZIndex = 103
+
+    blackTitle2 = Instance.new("TextLabel", blackHolder)
+    blackTitle2.Size = UDim2.new(1, 0, 0, 70)
+    blackTitle2.Position = UDim2.new(0, 0, 0, 90)
+    blackTitle2.BackgroundTransparency = 1
+    blackTitle2.Text = "XMAS FARM"
+    blackTitle2.Font = Enum.Font.Arcade
+    blackTitle2.TextSize = 55
+    blackTitle2.TextColor3 = BLUE
+    blackTitle2.ZIndex = 103
+
+    blackFarmTime = Instance.new("TextLabel", blackScreen)
+    blackFarmTime.Size = UDim2.new(0, 450, 0, 30)
+    blackFarmTime.Position = UDim2.new(0.5, -225, 1, -50)
+    blackFarmTime.BackgroundTransparency = 1
+    blackFarmTime.Text = "❄ 0 | ⭐ 0 | ⏱ 00h 00m 00s"
+    blackFarmTime.Font = Enum.Font.Arcade
+    blackFarmTime.TextSize = 16
+    blackFarmTime.TextColor3 = BLUE_LIGHT
+    blackFarmTime.ZIndex = 104
+
+    local closeBtn = Instance.new("TextButton", blackScreen)
+    closeBtn.Size = UDim2.new(0, 44, 0, 44)
+    closeBtn.Position = UDim2.new(1, -60, 0, 16)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(5, 5, 7)
+    closeBtn.BackgroundTransparency = 0.2
+    closeBtn.Text = "X"
+    closeBtn.Font = Enum.Font.Arcade
+    closeBtn.TextSize = 28
+    closeBtn.TextColor3 = BLUE
+    closeBtn.AutoButtonColor = false
+    closeBtn.ZIndex = 150
+    closeBtn.Active = true
+    Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 10)
+    local closeStroke = Instance.new("UIStroke", closeBtn)
+    closeStroke.Color = BLUE
+    closeStroke.Thickness = 1.5
+    closeStroke.Transparency = 0.3
+
+    closeBtn.MouseEnter:Connect(function()
+        TweenService:Create(closeBtn, TweenInfo.new(0.15),
+            {BackgroundColor3 = BLUE_DARK, BackgroundTransparency = 0}):Play()
+    end)
+    closeBtn.MouseLeave:Connect(function()
+        TweenService:Create(closeBtn, TweenInfo.new(0.15),
+            {BackgroundColor3 = Color3.fromRGB(5, 5, 7), BackgroundTransparency = 0.2}):Play()
+    end)
+
+    local function closeHandler()
+        disableRenderEnabled = false
+        if disableRenderSwitchApi then
+            disableRenderSwitchApi.setVisual(false, true)
+        end
+        stopBlackScreen()
+    end
+
+    closeBtn.MouseButton1Click:Connect(closeHandler)
+    closeBtn.Activated:Connect(closeHandler)
+
+    task.defer(function()
+        if blackFarmTime and blackFarmTime.Parent then
+            local sessionStr = formatCoins(sessionCoins)
+            local totalStr   = formatCoins(totalCoins)
+            local timeStr    = formatTime(getFarmSeconds())
+            blackFarmTime.Text = "❄ " .. sessionStr .. " | ⭐ " .. totalStr .. " | ⏱ " .. timeStr
+        end
+    end)
+
+    task.spawn(function()
+        while blackGui and blackGui.Parent do
+            if blackFarmTime and blackFarmTime.Parent then
+                local sessionStr = formatCoins(sessionCoins)
+                local totalStr   = formatCoins(totalCoins)
+                local timeStr    = formatTime(getFarmSeconds())
+                blackFarmTime.Text = "❄ " .. sessionStr .. " | ⭐ " .. totalStr .. " | ⏱ " .. timeStr
+            end
+            task.wait(0.5)
+        end
+    end)
+
+    local angle, pulse, hue = 0, 0, 0
+
+    blackSpinConn = RunService.RenderStepped:Connect(function(dt)
+        if not blackGui then return end
+        angle = (angle + dt * 60) % 360
+        blackHolder.Rotation = angle
+
+        pulse = pulse + dt * 3
+        local scale = 1 + math.sin(pulse) * 0.06
+        blackTitle1.TextSize = math.floor(90 * scale)
+        blackTitle2.TextSize = math.floor(55 * scale)
+
+        hue = (hue + dt * 0.15) % 1
+        local c = Color3.fromHSV(0.58 + math.sin(hue * math.pi * 2) * 0.06, 0.85, 1)
+        blackTitle1.TextColor3 = c
+        blackTitle2.TextColor3 = c
+    end)
+end
+
+-- ============================================================
+-- ANTI-AFK
+-- ============================================================
+local function simulateActivity()
+    if not antiAFKEnabled then return end
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.W, false, game)
+            task.wait(0.1)
+            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.W, false, game)
+        end)
+    end
+end
+
+player.Idled:Connect(function()
+    if antiAFKEnabled then
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(30)
+        if antiAFKEnabled then simulateActivity() end
+    end
+end)
+
+-- ============================================================
+-- MM2 FARM LOGIC
+-- ============================================================
+local Remotes       = ReplicatedStorage:WaitForChild("Remotes")
+local CoinCollected = Remotes.Gameplay.CoinCollected
+local RoundStart    = Remotes.Gameplay.RoundStart
+local RoundEnd      = Remotes.Gameplay.RoundEndFade
+local ChangeInv     = Remotes.Inventory.ChangeInventoryItem
+
+local farming   = false
+local bag_full  = false
+local resetting = false
+
+CoinCollected.OnClientEvent:Connect(function(itemName, current, max, extra)
+    if itemName == "SnowToken" then
+        sessionCoins = sessionCoins + 1
+        refreshTexts()
+    end
+    if current == max and not resetting and autoResetEnabled then
+        resetting = true
+        bag_full = true
+        task.wait(0.5)
+        if player.Character and player.Character:FindFirstChild("Humanoid") then
+            player.Character.Humanoid.Health = 0
+        end
+        player.CharacterAdded:Wait()
+        task.wait(1.5)
+        resetting = false
+        bag_full = false
+    end
+end)
+
+ChangeInv.OnClientEvent:Connect(function(category, itemName, amount)
+    if itemName == "SnowTokens2026" then
+        totalCoins = amount or 0
+        refreshTexts()
+    end
+end)
+
+RoundStart.OnClientEvent:Connect(function() farming = true end)
+RoundEnd.OnClientEvent:Connect(function()   farming = false end)
+
+local function get_nearest_coin()
+    local hrp = getHRP()
+    local closest, dist = nil, math.huge
+    for _, m in pairs(Workspace:GetChildren()) do
+        if m:FindFirstChild("CoinContainer") then
+            for _, coin in pairs(m.CoinContainer:GetChildren()) do
+                if coin:IsA("BasePart") and coin:FindFirstChild("TouchInterest") then
+                    local d = (hrp.Position - coin.Position).Magnitude
+                    if d < dist and d <= 100 then
+                        closest, dist = coin, d
+                    end
+                end
+            end
+        end
+    end
+    return closest, dist
+end
+
+local stealthActive = false
+
+RunService.Stepped:Connect(function()
+    if stealthActive and autoFarmEnabled and farming then
+        local char = player.Character
+        if char then
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.AssemblyLinearVelocity = Vector3.zero
+                hrp.AssemblyAngularVelocity = Vector3.zero
+            end
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                    part.CanTouch = true
+                end
+            end
+        end
+    end
+end)
+
+local stealthDepth = -2.5
+
+task.spawn(function()
+    while true do
+        if autoFarmEnabled and farming and not bag_full then
+            local char = player.Character
+            local hrp  = char and char:FindFirstChild("HumanoidRootPart")
+            local humanoid = char and char:FindFirstChild("Humanoid")
+            local coin, dist = get_nearest_coin()
+
+            if coin and hrp and humanoid then
+                if stealthModeEnabled and not stealthActive then
+                    stealthActive = true
+                    humanoid.PlatformStand = true
+                    hrp.CFrame = CFrame.new(hrp.Position.X, coin.Position.Y + stealthDepth, hrp.Position.Z)
+                        * CFrame.Angles(math.rad(90), 0, 0)
+                    task.wait(0.05)
+                elseif not stealthModeEnabled and stealthActive then
+                    stealthActive = false
+                    humanoid.PlatformStand = false
+                    hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0)) * CFrame.Angles(0, 0, 0)
+                end
+
+                local targetCFrame = coin.CFrame
+                if stealthActive then
+                    targetCFrame = CFrame.new(coin.Position + Vector3.new(0, stealthDepth, 0))
+                        * CFrame.Angles(math.rad(90), 0, 0)
+                end
+
+                if dist > 150 then
+                    hrp.CFrame = targetCFrame
+                else
+                    local tween = TweenService:Create(
+                        hrp,
+                        TweenInfo.new(dist / tweenSpeed, Enum.EasingStyle.Linear),
+                        {CFrame = targetCFrame}
+                    )
+                    tween:Play()
+
+                    while coin:FindFirstChild("TouchInterest")
+                        and coin.Parent
+                        and farming
+                        and autoFarmEnabled
+                        and (stealthModeEnabled == stealthActive) do
+                        local currentDist = (hrp.Position - coin.Position).Magnitude
+                        if currentDist < 3.5 then
+                            if type(firetouchinterest) == "function" then
+                                pcall(firetouchinterest, hrp, coin, 0)
+                                task.wait()
+                                pcall(firetouchinterest, hrp, coin, 1)
+                            else
+                                hrp.CFrame = targetCFrame
+                                    * CFrame.new(0, math.sin(tick() * 20) * 0.1, 0)
+                            end
+                        end
+                        if tween.PlaybackState == Enum.PlaybackState.Completed then
+                            hrp.CFrame = targetCFrame
+                        end
+                        task.wait()
+                    end
+                    tween:Cancel()
+                end
+            else
+                if stealthActive then
+                    stealthActive = false
+                    if humanoid then humanoid.PlatformStand = false end
+                    if hrp then
+                        hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0))
+                            * CFrame.Angles(0, 0, 0)
+                    end
+                end
+                task.wait(0.2)
+            end
+        else
+            if stealthActive then
+                stealthActive = false
+                local char = player.Character
+                local hrp  = char and char:FindFirstChild("HumanoidRootPart")
+                local humanoid = char and char:FindFirstChild("Humanoid")
+                if humanoid then humanoid.PlatformStand = false end
+                if hrp then
+                    hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0))
+                        * CFrame.Angles(0, 0, 0)
+                end
+            end
+            task.wait(0.2)
+        end
+    end
+end)
+
+-- ============================================================
+-- GAVETAS
+-- ============================================================
+criarGaveta(1, "COINS", {
+    {tipo = "switch", nome = "AUTO FARM COINS", default = false, onToggle = function(v)
+        autoFarmEnabled = v
+        if v then
+            if not farmStartTime then farmStartTime = tick() end
+        else
+            if farmStartTime then
+                farmStartTime = tick() - getFarmSeconds()
+            end
+        end
+    end},
+    {tipo = "switch", nome = "STEALTH MODE", default = false, onToggle = function(v)
+        stealthModeEnabled = v
+    end},
+    {tipo = "switch", nome = "COIN HIGHLIGHTS", default = false, onToggle = function(v)
+        coinHighlightEnabled = v
+    end},
+})
+
+criarGaveta(2, "MISC", {
+    {tipo = "switch", nome = "AUTO RESET", default = false, onToggle = function(v)
+        autoResetEnabled = v
+    end},
+    {tipo = "switch", nome = "DISABLE RENDER", default = false,
+        onToggle = function(v)
+            disableRenderEnabled = v
+            pcall(function() RunService:Set3dRenderingEnabled(not v) end)
+            if v then startBlackScreen() else stopBlackScreen() end
+        end,
+        switchApi = function(api) disableRenderSwitchApi = api end
+    },
+    {tipo = "switch", nome = "FPS+", default = false, onToggle = function(v)
+        fpsPlusEnabled = v
+        if v then applyFPSPlus() else removeFPSPlus() end
+    end},
+    {tipo = "switch", nome = "PLAYER HIGHLIGHTS", default = false, onToggle = function(v)
+        playerHighlightEnabled = v
+    end},
+    {tipo = "switch", nome = "ANTI-AFK", default = true, onToggle = function(v)
+        antiAFKEnabled = v
+    end},
+    {tipo = "cycler", nome = "TWEEN SPEED",
+        value = function() return tweenSpeed end,
+        onCycle = function()
+            tweenSpeedIndex = tweenSpeedIndex + 1
+            if tweenSpeedIndex > #TWEEN_SPEEDS then tweenSpeedIndex = 1 end
+            tweenSpeed = TWEEN_SPEEDS[tweenSpeedIndex]
+        end,
+    },
+})
+
+-- ============================================================
+-- TOGGLE UI
+-- ============================================================
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        gui.Enabled = not gui.Enabled
+    end
+end)
