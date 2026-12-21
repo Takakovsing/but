@@ -1,6 +1,6 @@
 -- ============================================================
--- PORTUGA HUB — XMAS AUTOFARM — v18 COMPLETO
--- HUB começa fechado + canto sempre visível + config aplicada
+-- PORTUGA HUB — XMAS AUTOFARM — v20 COMPLETO
+-- Sem highlights + FPS counter no canto e no black screen
 -- ============================================================
 if not game:IsLoaded() then game.Loaded:Wait() end
 
@@ -26,8 +26,6 @@ local autoResetEnabled       = false
 local disableRenderEnabled   = false
 local antiAFKEnabled         = true
 local fpsPlusEnabled         = false
-local coinHighlightEnabled   = false
-local playerHighlightEnabled = false
 local autoServerHopEnabled   = false
 local hopMinPlayers          = 3
 local hopCheckInterval       = 15
@@ -39,16 +37,24 @@ local tweenSpeed = TWEEN_SPEEDS[tweenSpeedIndex]
 local BLUE       = Color3.fromRGB(0, 120, 255)
 local BLUE_DARK  = Color3.fromRGB(0, 60, 180)
 local BLUE_LIGHT = Color3.fromRGB(120, 200, 255)
-local HL_COIN    = Color3.fromRGB(0, 220, 255)
-local HL_PLAYER  = Color3.fromRGB(0, 120, 255)
 local BLACK      = Color3.fromRGB(5, 5, 7)
 
 local GUI_NAME = "Portuga hub Xmas autofarm"
 local CONFIG_FILE = "portuga_xmas_config.json"
 
-local function getCharacter() return player.Character or player.CharacterAdded:Wait() end
-local function getHRP()       return getCharacter():WaitForChild("HumanoidRootPart") end
-local function getHumanoid()  return getCharacter():WaitForChild("Humanoid") end
+-- ============================================================
+-- GETTERS (NÃO TRAVAM)
+-- ============================================================
+local function getHRP()
+    local char = player.Character
+    if not char then return nil end
+    return char:FindFirstChild("HumanoidRootPart")
+end
+local function getHumanoid()
+    local char = player.Character
+    if not char then return nil end
+    return char:FindFirstChild("Humanoid")
+end
 
 -- ============================================================
 -- CONTADORES
@@ -84,22 +90,37 @@ local function formatCoins(n)
 end
 
 -- ============================================================
+-- FPS COUNTER
+-- ============================================================
+local fpsCount = 0
+local fpsTimer = 0
+local currentFPS = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    fpsCount = fpsCount + 1
+    fpsTimer = fpsTimer + dt
+    if fpsTimer >= 1 then
+        currentFPS = fpsCount
+        fpsCount = 0
+        fpsTimer = 0
+    end
+end)
+
+-- ============================================================
 -- SAVE / LOAD CONFIG
 -- ============================================================
 local function saveConfig()
     if type(writefile) ~= "function" then return end
     local data = {
-        autoFarmEnabled        = autoFarmEnabled,
-        stealthModeEnabled     = stealthModeEnabled,
-        autoResetEnabled       = autoResetEnabled,
-        disableRenderEnabled   = disableRenderEnabled,
-        antiAFKEnabled         = antiAFKEnabled,
-        fpsPlusEnabled         = fpsPlusEnabled,
-        coinHighlightEnabled   = coinHighlightEnabled,
-        playerHighlightEnabled = playerHighlightEnabled,
-        autoServerHopEnabled   = autoServerHopEnabled,
-        tweenSpeedIndex        = tweenSpeedIndex,
-        tweenSpeed             = tweenSpeed,
+        autoFarmEnabled      = autoFarmEnabled,
+        stealthModeEnabled   = stealthModeEnabled,
+        autoResetEnabled     = autoResetEnabled,
+        disableRenderEnabled = disableRenderEnabled,
+        antiAFKEnabled       = antiAFKEnabled,
+        fpsPlusEnabled       = fpsPlusEnabled,
+        autoServerHopEnabled = autoServerHopEnabled,
+        tweenSpeedIndex      = tweenSpeedIndex,
+        tweenSpeed           = tweenSpeed,
     }
     local ok, encoded = pcall(function()
         return HttpService:JSONEncode(data)
@@ -119,15 +140,13 @@ local function loadConfig()
         return HttpService:JSONDecode(content)
     end)
     if not ok3 or type(data) ~= "table" then return end
-    autoFarmEnabled        = data.autoFarmEnabled        == true
-    stealthModeEnabled     = data.stealthModeEnabled     == true
-    autoResetEnabled       = data.autoResetEnabled       == true
-    disableRenderEnabled   = data.disableRenderEnabled   == true
-    antiAFKEnabled         = data.antiAFKEnabled         ~= false
-    fpsPlusEnabled         = data.fpsPlusEnabled         == true
-    coinHighlightEnabled   = data.coinHighlightEnabled   == true
-    playerHighlightEnabled = data.playerHighlightEnabled == true
-    autoServerHopEnabled   = data.autoServerHopEnabled   == true
+    autoFarmEnabled      = data.autoFarmEnabled      == true
+    stealthModeEnabled   = data.stealthModeEnabled   == true
+    autoResetEnabled     = data.autoResetEnabled     == true
+    disableRenderEnabled = data.disableRenderEnabled == true
+    antiAFKEnabled       = data.antiAFKEnabled       ~= false
+    fpsPlusEnabled       = data.fpsPlusEnabled       == true
+    autoServerHopEnabled = data.autoServerHopEnabled == true
     if type(data.tweenSpeedIndex) == "number" then
         tweenSpeedIndex = math.clamp(math.floor(data.tweenSpeedIndex), 1, #TWEEN_SPEEDS)
     end
@@ -149,7 +168,7 @@ pcall(function() game.CoreGui:FindFirstChild("PlayerHighlights"):Destroy() end)
 pcall(function() game.CoreGui:FindFirstChild("PortugaFPS"):Destroy() end)
 
 -- ============================================================
--- UI PRINCIPAL (começa FECHADA)
+-- UI PRINCIPAL (FECHADA)
 -- ============================================================
 local gui = Instance.new("ScreenGui")
 gui.Name = GUI_NAME
@@ -256,12 +275,12 @@ cornerGui.Enabled = true
 cornerGui.Parent = game.CoreGui
 
 local cornerTime = Instance.new("TextLabel", cornerGui)
-cornerTime.Size = UDim2.new(0, 320, 0, 26)
-cornerTime.Position = UDim2.new(1, -330, 0, 10)
+cornerTime.Size = UDim2.new(0, 420, 0, 26)
+cornerTime.Position = UDim2.new(1, -430, 0, 10)
 cornerTime.BackgroundColor3 = Color3.fromRGB(5, 5, 7)
 cornerTime.BackgroundTransparency = 0.35
 cornerTime.BorderSizePixel = 0
-cornerTime.Text = "❄ 0 | ⭐ 0 | ⏱ 00h 00m 00s"
+cornerTime.Text = "❄ 0 | ⭐ 0 | ⏱ 00h 00m 00s | FPS 0"
 cornerTime.Font = Enum.Font.Arcade
 cornerTime.TextSize = 13
 cornerTime.TextColor3 = BLUE_LIGHT
@@ -282,7 +301,8 @@ local function refreshTexts()
     local sessionStr = formatCoins(sessionCoins)
     local totalStr   = formatCoins(totalCoins)
     local timeStr    = formatTime(getFarmSeconds())
-    cornerTime.Text = "❄ " .. sessionStr .. " | ⭐ " .. totalStr .. " | ⏱ " .. timeStr
+    cornerTime.Text = string.format("❄ %s | ⭐ %s | ⏱ %s | FPS %d",
+        sessionStr, totalStr, timeStr, currentFPS)
 end
 
 task.spawn(function()
@@ -293,7 +313,7 @@ task.spawn(function()
 end)
 
 -- ============================================================
--- BOTÃO FLUTUANTE (só abre/fecha o HUB)
+-- BOTÃO FLUTUANTE
 -- ============================================================
 local floatGui = Instance.new("ScreenGui")
 floatGui.Name = "MeuHUB_Float"
@@ -350,11 +370,10 @@ floatBtn.MouseButton1Click:Connect(function()
     main.Visible = true
 end)
 
-local floatAngle = 0
-RunService.RenderStepped:Connect(function(dt)
-    if floatBtn and floatBtn.Parent then
-        floatAngle = (floatAngle + dt * 90) % 360
-        floatBtn.Rotation = floatAngle
+task.spawn(function()
+    while floatBtn and floatBtn.Parent do
+        floatBtn.Rotation = (floatBtn.Rotation + 3) % 360
+        task.wait(1/30)
     end
 end)
 
@@ -572,94 +591,6 @@ local function criarGaveta(numero, nome, botoes, opts)
 end
 
 -- ============================================================
--- COIN HIGHLIGHTS
--- ============================================================
-local coinHlFolder = Instance.new("Folder")
-coinHlFolder.Name = "CoinHighlights"
-coinHlFolder.Parent = game.CoreGui
-
-local coinHlCache = {}
-
-local function updateCoinHighlights()
-    if not coinHighlightEnabled then
-        for _, hl in pairs(coinHlCache) do pcall(function() hl:Destroy() end) end
-        coinHlCache = {}
-        return
-    end
-    for part, hl in pairs(coinHlCache) do
-        if not part.Parent then
-            pcall(function() hl:Destroy() end)
-            coinHlCache[part] = nil
-        end
-    end
-    for _, obj in ipairs(Workspace:GetDescendants()) do
-        if obj:IsA("BasePart") and obj.Name == "CoinVisual" and not coinHlCache[obj] then
-            local hl = Instance.new("Highlight")
-            hl.Adornee = obj
-            hl.FillColor = HL_COIN
-            hl.FillTransparency = 0.4
-            hl.OutlineColor = HL_COIN
-            hl.OutlineTransparency = 0
-            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            hl.Parent = coinHlFolder
-            coinHlCache[obj] = hl
-        end
-    end
-end
-
-task.spawn(function()
-    while cornerGui.Parent do
-        updateCoinHighlights()
-        task.wait(0.5)
-    end
-end)
-
--- ============================================================
--- PLAYER HIGHLIGHTS
--- ============================================================
-local playerHlFolder = Instance.new("Folder")
-playerHlFolder.Name = "PlayerHighlights"
-playerHlFolder.Parent = game.CoreGui
-
-local playerHlCache = {}
-
-local function updatePlayerHighlights()
-    if not playerHighlightEnabled then
-        for _, hl in pairs(playerHlCache) do pcall(function() hl:Destroy() end) end
-        playerHlCache = {}
-        return
-    end
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= player and plr.Character then
-            if not playerHlCache[plr.Character] then
-                local hl = Instance.new("Highlight")
-                hl.Adornee = plr.Character
-                hl.FillColor = HL_PLAYER
-                hl.FillTransparency = 0.6
-                hl.OutlineColor = HL_PLAYER
-                hl.OutlineTransparency = 0
-                hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                hl.Parent = playerHlFolder
-                playerHlCache[plr.Character] = hl
-            end
-        end
-    end
-    for char, hl in pairs(playerHlCache) do
-        if not char.Parent then
-            pcall(function() hl:Destroy() end)
-            playerHlCache[char] = nil
-        end
-    end
-end
-
-task.spawn(function()
-    while cornerGui.Parent do
-        updatePlayerHighlights()
-        task.wait(0.5)
-    end
-end)
-
--- ============================================================
 -- FPS+
 -- ============================================================
 local fpsPlusConn
@@ -686,6 +617,14 @@ local function applyFPSPlus()
     end)
 
     local function stripObject(obj)
+        if not obj:IsA("Decal") and not obj:IsA("Texture") and not obj:IsA("BasePart")
+           and not obj:IsA("ParticleEmitter") and not obj:IsA("Trail")
+           and not obj:IsA("Beam") and not obj:IsA("Smoke")
+           and not obj:IsA("Fire") and not obj:IsA("Sparkles")
+           and not obj:IsA("MeshPart") and not obj:IsA("SpecialMesh")
+           and not obj:IsA("SurfaceAppearance") then
+            return
+        end
         pcall(function()
             if obj:IsA("Decal") or obj:IsA("Texture") then
                 fpsPlusOriginal[obj] = {Transparency = obj.Transparency}
@@ -724,7 +663,13 @@ local function applyFPSPlus()
         end)
     end
 
-    for _, obj in ipairs(Workspace:GetDescendants()) do stripObject(obj) end
+    local all = Workspace:GetDescendants()
+    for i = 1, #all, 200 do
+        for j = i, math.min(i + 199, #all) do
+            stripObject(all[j])
+        end
+        task.wait()
+    end
     for _, obj in ipairs(Lighting:GetDescendants()) do stripObject(obj) end
 
     for _, obj in ipairs(Lighting:GetDescendants()) do
@@ -767,8 +712,14 @@ local function removeFPSPlus()
     end)
 end
 
+Workspace.DescendantRemoving:Connect(function(obj)
+    if fpsPlusOriginal[obj] then
+        fpsPlusOriginal[obj] = nil
+    end
+end)
+
 -- ============================================================
--- DISABLE RENDER (sempre visível quando ativo)
+-- DISABLE RENDER
 -- ============================================================
 local blackGui
 local blackScreen
@@ -839,10 +790,10 @@ local function startBlackScreen()
     blackTitle2.ZIndex = 103
 
     blackFarmTime = Instance.new("TextLabel", blackScreen)
-    blackFarmTime.Size = UDim2.new(0, 450, 0, 30)
-    blackFarmTime.Position = UDim2.new(0.5, -225, 1, -50)
+    blackFarmTime.Size = UDim2.new(0, 500, 0, 30)
+    blackFarmTime.Position = UDim2.new(0.5, -250, 1, -50)
     blackFarmTime.BackgroundTransparency = 1
-    blackFarmTime.Text = "❄ 0 | ⭐ 0 | ⏱ 00h 00m 00s"
+    blackFarmTime.Text = "❄ 0 | ⭐ 0 | ⏱ 00h 00m 00s | FPS 0"
     blackFarmTime.Font = Enum.Font.Arcade
     blackFarmTime.TextSize = 16
     blackFarmTime.TextColor3 = BLUE_LIGHT
@@ -892,7 +843,8 @@ local function startBlackScreen()
             local sessionStr = formatCoins(sessionCoins)
             local totalStr   = formatCoins(totalCoins)
             local timeStr    = formatTime(getFarmSeconds())
-            blackFarmTime.Text = "❄ " .. sessionStr .. " | ⭐ " .. totalStr .. " | ⏱ " .. timeStr
+            blackFarmTime.Text = string.format("❄ %s | ⭐ %s | ⏱ %s | FPS %d",
+                sessionStr, totalStr, timeStr, currentFPS)
         end
     end)
 
@@ -902,7 +854,8 @@ local function startBlackScreen()
                 local sessionStr = formatCoins(sessionCoins)
                 local totalStr   = formatCoins(totalCoins)
                 local timeStr    = formatTime(getFarmSeconds())
-                blackFarmTime.Text = "❄ " .. sessionStr .. " | ⭐ " .. totalStr .. " | ⏱ " .. timeStr
+                blackFarmTime.Text = string.format("❄ %s | ⭐ %s | ⏱ %s | FPS %d",
+                    sessionStr, totalStr, timeStr, currentFPS)
             end
             task.wait(0.5)
         end
@@ -1032,10 +985,8 @@ local ChangeInv     = Remotes.Inventory.ChangeInventoryItem
 local farming   = false
 local bag_full  = false
 local resetting = false
+local stealthActive = false
 
--- ============================================================
--- DETECÇÃO DA TELA "CHOOSE YOUR DEVICE"
--- ============================================================
 local deviceChosen = false
 
 local function checkDeviceUI()
@@ -1075,9 +1026,6 @@ task.spawn(function()
     end
 end)
 
--- ============================================================
--- FARM EVENTS
--- ============================================================
 CoinCollected.OnClientEvent:Connect(function(itemName, current, max, extra)
     if itemName == "SnowToken" then
         sessionCoins = sessionCoins + 1
@@ -1113,6 +1061,7 @@ end)
 
 RoundEnd.OnClientEvent:Connect(function()
     farming = false
+    stealthActive = false
     if autoFarmEnabled and deviceChosen then
         task.wait(0.5)
         bag_full = false
@@ -1123,6 +1072,7 @@ RoundEnd.OnClientEvent:Connect(function()
 end)
 
 player.CharacterAdded:Connect(function()
+    stealthActive = false
     task.wait(1.5)
     if autoFarmEnabled and deviceChosen then
         bag_full = false
@@ -1132,8 +1082,8 @@ player.CharacterAdded:Connect(function()
     end
 end)
 
-local function get_nearest_coin()
-    local hrp = getHRP()
+local function get_nearest_coin(hrp)
+    if not hrp or not hrp.Parent then return nil, math.huge end
     local closest, dist = nil, math.huge
     for _, m in pairs(Workspace:GetChildren()) do
         if m:FindFirstChild("CoinContainer") then
@@ -1150,7 +1100,16 @@ local function get_nearest_coin()
     return closest, dist
 end
 
-local stealthActive = false
+local stealthParts = {}
+local function cacheStealthParts(char)
+    stealthParts = {}
+    if not char then return end
+    for _, p in ipairs(char:GetDescendants()) do
+        if p:IsA("BasePart") then
+            table.insert(stealthParts, p)
+        end
+    end
+end
 
 RunService.Stepped:Connect(function()
     if stealthActive and autoFarmEnabled and farming then
@@ -1161,8 +1120,8 @@ RunService.Stepped:Connect(function()
                 hrp.AssemblyLinearVelocity = Vector3.zero
                 hrp.AssemblyAngularVelocity = Vector3.zero
             end
-            for _, part in ipairs(char:GetDescendants()) do
-                if part:IsA("BasePart") then
+            for _, part in ipairs(stealthParts) do
+                if part.Parent then
                     part.CanCollide = false
                     part.CanTouch = true
                 end
@@ -1175,90 +1134,107 @@ local stealthDepth = -2.5
 
 task.spawn(function()
     while true do
-        if autoFarmEnabled and farming and not bag_full then
-            local char = player.Character
-            local hrp  = char and char:FindFirstChild("HumanoidRootPart")
-            local humanoid = char and char:FindFirstChild("Humanoid")
-            local coin, dist = get_nearest_coin()
+        local ok, err = pcall(function()
+            if autoFarmEnabled and farming and not bag_full then
+                local char = player.Character
+                local hrp  = char and char:FindFirstChild("HumanoidRootPart")
+                local humanoid = char and char:FindFirstChild("Humanoid")
 
-            if coin and hrp and humanoid then
-                if stealthModeEnabled and not stealthActive then
-                    stealthActive = true
-                    humanoid.PlatformStand = true
-                    hrp.CFrame = CFrame.new(hrp.Position.X, coin.Position.Y + stealthDepth, hrp.Position.Z)
-                        * CFrame.Angles(math.rad(90), 0, 0)
-                    task.wait(0.05)
-                elseif not stealthModeEnabled and stealthActive then
+                if not hrp or not humanoid or not hrp.Parent then
                     stealthActive = false
-                    humanoid.PlatformStand = false
-                    hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0)) * CFrame.Angles(0, 0, 0)
+                    task.wait(0.5)
+                    return
                 end
 
-                local targetCFrame = coin.CFrame
-                if stealthActive then
-                    targetCFrame = CFrame.new(coin.Position + Vector3.new(0, stealthDepth, 0))
-                        * CFrame.Angles(math.rad(90), 0, 0)
-                end
+                local coin, dist = get_nearest_coin(hrp)
 
-                if dist > 150 then
-                    hrp.CFrame = targetCFrame
-                else
-                    local tween = TweenService:Create(
-                        hrp,
-                        TweenInfo.new(dist / tweenSpeed, Enum.EasingStyle.Linear),
-                        {CFrame = targetCFrame}
-                    )
-                    tween:Play()
-
-                    local startWait = tick()
-                    while coin:FindFirstChild("TouchInterest")
-                        and coin.Parent
-                        and farming
-                        and autoFarmEnabled
-                        and (stealthModeEnabled == stealthActive)
-                        and (tick() - startWait < 5) do
-                        local currentDist = (hrp.Position - coin.Position).Magnitude
-                        if currentDist < 3.5 then
-                            if type(firetouchinterest) == "function" then
-                                pcall(firetouchinterest, hrp, coin, 0)
-                                task.wait()
-                                pcall(firetouchinterest, hrp, coin, 1)
-                            else
-                                hrp.CFrame = targetCFrame
-                                    * CFrame.new(0, math.sin(tick() * 20) * 0.1, 0)
-                            end
-                        end
-                        if tween.PlaybackState == Enum.PlaybackState.Completed then
-                            hrp.CFrame = targetCFrame
-                        end
-                        task.wait()
+                if coin and coin.Parent then
+                    if stealthModeEnabled and not stealthActive then
+                        stealthActive = true
+                        cacheStealthParts(char)
+                        humanoid.PlatformStand = true
+                        hrp.CFrame = CFrame.new(hrp.Position.X, coin.Position.Y + stealthDepth, hrp.Position.Z)
+                            * CFrame.Angles(math.rad(90), 0, 0)
+                        task.wait(0.05)
+                    elseif not stealthModeEnabled and stealthActive then
+                        stealthActive = false
+                        humanoid.PlatformStand = false
+                        hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0)) * CFrame.Angles(0, 0, 0)
                     end
-                    tween:Cancel()
+
+                    local targetCFrame = coin.CFrame
+                    if stealthActive then
+                        targetCFrame = CFrame.new(coin.Position + Vector3.new(0, stealthDepth, 0))
+                            * CFrame.Angles(math.rad(90), 0, 0)
+                    end
+
+                    if dist > 150 then
+                        hrp.CFrame = targetCFrame
+                    else
+                        local tween = TweenService:Create(
+                            hrp,
+                            TweenInfo.new(dist / tweenSpeed, Enum.EasingStyle.Linear),
+                            {CFrame = targetCFrame}
+                        )
+                        tween:Play()
+
+                        local startWait = tick()
+                        while coin:FindFirstChild("TouchInterest")
+                            and coin.Parent
+                            and hrp.Parent
+                            and farming
+                            and autoFarmEnabled
+                            and (stealthModeEnabled == stealthActive)
+                            and (tick() - startWait < 5) do
+                            local currentDist = (hrp.Position - coin.Position).Magnitude
+                            if currentDist < 3.5 then
+                                if type(firetouchinterest) == "function" then
+                                    pcall(firetouchinterest, hrp, coin, 0)
+                                    task.wait()
+                                    pcall(firetouchinterest, hrp, coin, 1)
+                                else
+                                    hrp.CFrame = targetCFrame
+                                        * CFrame.new(0, math.sin(tick() * 20) * 0.1, 0)
+                                end
+                            end
+                            if tween.PlaybackState == Enum.PlaybackState.Completed then
+                                hrp.CFrame = targetCFrame
+                            end
+                            task.wait()
+                        end
+                        pcall(function() tween:Cancel() end)
+                    end
+                else
+                    if stealthActive then
+                        stealthActive = false
+                        if humanoid then humanoid.PlatformStand = false end
+                        if hrp and hrp.Parent then
+                            hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0))
+                                * CFrame.Angles(0, 0, 0)
+                        end
+                    end
+                    task.wait(0.2)
                 end
             else
                 if stealthActive then
                     stealthActive = false
+                    local char = player.Character
+                    local hrp  = char and char:FindFirstChild("HumanoidRootPart")
+                    local humanoid = char and char:FindFirstChild("Humanoid")
                     if humanoid then humanoid.PlatformStand = false end
-                    if hrp then
+                    if hrp and hrp.Parent then
                         hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0))
                             * CFrame.Angles(0, 0, 0)
                     end
                 end
                 task.wait(0.2)
             end
+        end)
+        if not ok then
+            stealthActive = false
+            task.wait(0.5)
         else
-            if stealthActive then
-                stealthActive = false
-                local char = player.Character
-                local hrp  = char and char:FindFirstChild("HumanoidRootPart")
-                local humanoid = char and char:FindFirstChild("Humanoid")
-                if humanoid then humanoid.PlatformStand = false end
-                if hrp then
-                    hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 4, 0))
-                        * CFrame.Angles(0, 0, 0)
-                end
-            end
-            task.wait(0.2)
+            task.wait(autoFarmEnabled and farming and not bag_full and 0.05 or 0.5)
         end
     end
 end)
@@ -1268,8 +1244,6 @@ end)
 -- ============================================================
 task.spawn(function()
     task.wait(1)
-    if coinHighlightEnabled then updateCoinHighlights() end
-    if playerHighlightEnabled then updatePlayerHighlights() end
     if fpsPlusEnabled then applyFPSPlus() end
     if disableRenderEnabled then
         pcall(function() RunService:Set3dRenderingEnabled(false) end)
@@ -1291,17 +1265,13 @@ criarGaveta(1, "COINS", {
             if deviceChosen then
                 farming = true
                 bag_full = false
+                stealthActive = false
             end
         end
         saveConfig()
     end},
     {tipo = "switch", nome = "STEALTH MODE", default = stealthModeEnabled, onToggle = function(v)
         stealthModeEnabled = v
-        saveConfig()
-    end},
-    {tipo = "switch", nome = "COIN HIGHLIGHTS", default = coinHighlightEnabled, onToggle = function(v)
-        coinHighlightEnabled = v
-        updateCoinHighlights()
         saveConfig()
     end},
 })
@@ -1323,11 +1293,6 @@ criarGaveta(2, "MISC", {
     {tipo = "switch", nome = "FPS+", default = fpsPlusEnabled, onToggle = function(v)
         fpsPlusEnabled = v
         if v then applyFPSPlus() else removeFPSPlus() end
-        saveConfig()
-    end},
-    {tipo = "switch", nome = "PLAYER HIGHLIGHTS", default = playerHighlightEnabled, onToggle = function(v)
-        playerHighlightEnabled = v
-        updatePlayerHighlights()
         saveConfig()
     end},
     {tipo = "switch", nome = "ANTI-AFK", default = antiAFKEnabled, onToggle = function(v)
